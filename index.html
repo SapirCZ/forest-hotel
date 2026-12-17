@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="he" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#16463e"><title>מלון היער של רותי</title><link rel="icon" href="art/owl.webp"><link rel="stylesheet" href="style.css?v=5">
+<html lang="he" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#16463e"><title>מלון היער של רותי</title><link rel="icon" href="art/owl.webp"><link rel="stylesheet" href="style.css?v=6">
 <main>
 <header><img src="art/owl.webp" alt=""><strong>מלון היער של רותי</strong><button id="album" aria-label="אלבום הכוכבים"></button><button id="settings" aria-label="הגדרות והורים">⚙</button></header>
 <section id="scene" aria-label="מלון היער">
@@ -14,9 +14,10 @@
 <div id="prompt"><button id="listen" aria-label="שמיעת המילה"><svg viewBox="0 0 24 24" width="24" fill="currentColor"><path d="M2 9h4l6-5v16l-6-5H2Z"/><path d="M15 8q4 4 0 8m3-11q7 7 0 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><button id="target" lang="en"></button><span id="meaning"></span></div>
 <div id="letters" dir="ltr"></div><div id="status" aria-live="polite"></div>
 <div id="choices"></div>
-<aside id="notice">באישור הורה, המשחק יקשיב בין ההקראות לאורך המשחק. הדפדפן עשוי לשלוח שמע לשרת לזיהוי דיבור.</aside><footer><button id="mic" aria-describedby="notice">🎙 אישור והתחלה</button><button id="sound" aria-label="צלילי הצלחה" title="צלילי הצלחה"></button></footer>
+<div id="levels" hidden><div id="meter" role="meter" aria-label="עוצמת המיקרופון" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div><span id="heard"></span></div>
+<aside id="notice">באישור הורה · זיהוי הדיבור במכשיר, ללא שמירת הקלטות. בטעינה הראשונה יורדים כ־40 מ״ב.</aside><footer><button id="mic" aria-describedby="notice">🎙 אישור והתחלה</button><button id="sound" aria-label="צלילי הצלחה" title="צלילי הצלחה"></button></footer>
 </section>
 </main>
 <dialog id="panel"><form method="dialog"><button aria-label="סגירה">×</button></form><h2 id="title"></h2><div id="content"></div></dialog>
 <input type="file" id="file" accept=".json" hidden>
-<script src="data.js"></script><script src="motion.js?v=5"></script><script src="game.js?v=5"></script></html>
+<script src="data.js"></script><script src="motion.js?v=6"></script><script src="speech.js?v=6"></script><script src="game.js?v=6"></script></html>
