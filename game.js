@@ -25,10 +25,10 @@ function stop(){listening=false;pending=0;detach()}
 function resumeAfter(delay){
  const id=voiceId;
  clearTimeout(voiceTimer);
- voiceTimer=setTimeout(()=>{if(id===voiceId&&listening&&!busy&&!mic)record()},delay)
+ voiceTimer=setTimeout(()=>{if(id===voiceId&&listening&&!mic&&canHear())record()},delay)
 }
 function instruction(){
- const left=level()[1]-count();
+ const left=level()[1]-count()-pending;
  return 'אמרי '+level()[0]+(count()?' עוד ':' ')+(left===1?'פעם אחת':left===2?'פעמיים':left+' פעמים')
 }
 function say(w){
@@ -76,7 +76,7 @@ function progress(){
  $('album').textContent='⭐ '+state.stars;
 }
 function render(auto=false){
- clearTimeout(timer);busy=false;detach();$('reward').textContent='';scene();progress();
+ clearTimeout(timer);busy=false;if(auto||!mic)detach();$('reward').textContent='';scene();progress();
  const [w,n,g,p,task]=level(),meaning=words[w][0],i=count();
  $('mission').textContent=task;$('choices').replaceChildren();
  $('sound').textContent=muted?'🔇':'🔊';
@@ -100,16 +100,22 @@ function render(auto=false){
  save();
  if(pending>0){pending--;accept();return}
  if(auto&&listening)say(w);
- else if(listening)resumeAfter(200)
+ else if(listening&&!mic)resumeAfter(200);
+ else if(mic)$('status').textContent='מקשיבה לך · '+instruction()
 }
 function accept(){
  let [w,n]=level();if(busy||count()>=n)return;
- busy=true;detach();state.counts[state.level]=count()+1;
+ busy=true;state.counts[state.level]=count()+1;
  const done=count()===n;
+ if(!canHear())detach();
  if(done){state.stars=Math.max(state.stars,state.level+1);state.unlocked=Math.max(state.unlocked,Math.min(plan.length-1,state.level+1))}
  save();progress();chime(done);
  $('mic').textContent='◼ עצירה';
  $('status').textContent=w+' = '+words[w][0];$('reward').textContent=done?'⭐ כל הכבוד, רותי!':['Great!','Amazing!','Yes!'][count()%3];
+ if(listening&&canHear()){
+  if(!mic)resumeAfter(220);
+  else $('status').textContent='מקשיבה לך · '+instruction()
+ }
  const duration=stage.play();
  animate($('guest'),[{transform:'none'},{transform:'translateY(-12%)'},{transform:'none'}],550);
  if(done&&!reduced)setTimeout(()=>{for(let i=0;i<24;i++){
@@ -138,8 +144,11 @@ $('panel').onclose=()=>{if(listening&&!busy&&!mic&&!$('panel').open&&!promptActi
 function retry(message,delay=550){
  detach();$('status').textContent=message;resumeAfter(delay)
 }
+// One recognition result can contain several repetitions. Reserve only
+// remaining steps, and keep listening while earlier strokes are playing.
+function canHear(){return count()+pending<level()[1]}
 function record(){
- if(!listening||busy||document.hidden||$('panel').open||mic)return;
+ if(!listening||!canHear()||document.hidden||$('panel').open||mic)return;
  if(window.speechSynthesis?.speaking){resumeAfter(250);return}
  const R=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(!R){stop();$('status').textContent='נדרש זיהוי דיבור. נסו לפתוח ב־Safari או ב־Chrome';return}
@@ -153,7 +162,11 @@ function record(){
    const hits=Array.from(result).map(a=>a.transcript.toLowerCase().split(/[^a-z]+/).filter(s=>s===target).length).find(Boolean);
    networkErrors=0;
    if(!hits){retry('ננסה שוב · '+target,850);return}
-   pending=Math.min(hits,level()[1]-count())-1;accept()
+   detach();
+   pending+=Math.min(hits,level()[1]-count()-pending);
+   if(!busy){pending--;accept()}
+   else if(canHear())resumeAfter(180);
+   else $('status').textContent='שמעתי את כולן! ✨'
   };
   m.onerror=e=>{
    if(mic!==m)return;
@@ -167,13 +180,13 @@ function record(){
  }catch{stop();$('status').textContent='לחצי שוב להפעלת המיקרופון'}
 }
 function pause(){
- stop();if(!busy&&count()<level()[1])$('status').textContent='המשחק בהפסקה'
+ stop();if(count()<level()[1])$('status').textContent='המשחק בהפסקה'
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
 window.addEventListener('pagehide',pause);
 $('mic').onclick=()=>{
  if(listening){pause();return}
- if(busy)return;
+ if(busy||!canHear())return;
  agreed=true;listening=true;networkErrors=0;say(level()[0])
 };
 $('settings').onclick=()=>{

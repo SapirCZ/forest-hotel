@@ -13,58 +13,105 @@ const stage=(()=>{
   let a=assets[name];if(!a?.naturalWidth)return;
   let w=width||h*a.width/a.height;c.drawImage(a,x-w/2,y-h,w,h)
  }
+ // Separate the painted details of the supplied rabbit at their natural seams.
+ // All paths below are in the original illustration's 189 x 340 coordinates.
+ const parts={
+  head:'M0 0H189V152L121 162Q112 170 90 168Q76 162 65 169H0Z',
+  sleeve:'M62 198C54 174 69 158 87 170Q98 179 99 190Q84 188 78 202Q70 203 62 198Z',
+  paw:'M84 196Q91 191 98 194L121 214Q137 224 128 233Q118 241 111 231L108 221Q85 213 83 201Z',
+  skirt:'M0 181H59L67 204L92 204L125 215L140 206L189 214V298L117 302L80 301L0 296Z',
+  shoe:'M65 300L90 301L88 314Q103 323 102 338L57 340L57 315Z'
+ };
+ for(const k in parts)parts[k]=new Path2D(parts[k]);
+ function piece(name){
+  c.save();c.clip(parts[name]);c.drawImage(assets.rabbit,0,0);c.restore()
+ }
+ function around(x,y,angle,paint){
+  c.save();c.translate(x,y);c.rotate(angle);c.translate(-x,-y);paint();c.restore()
+ }
+ function limb(x,y,dx,dy){
+  // The puff sleeve turns at the shoulder and the forearm bends at the cuff.
+  let angle=Math.atan2(dy,dx),span=Math.hypot(dx,dy),bend=Math.acos(cap(span/78));
+  let a=angle+bend*.62,b=angle-bend*.24;
+  c.save();c.translate(x,y);c.rotate(a-1.04);c.translate(-80,-183);piece('sleeve');c.restore();
+  c.save();c.translate(x+cos(a)*16,y+sin(a)*16);c.rotate(b-.77);
+  c.scale(Math.max(.66,Math.min(1.38,(span-12)/46)),1);c.translate(-90,-199);piece('paw');c.restore()
+ }
+ function shoe(x,y,angle){
+  c.save();c.translate(x,y);c.rotate(angle);c.translate(-78,-319);
+  c.drawImage(assets.rabbit,68,301,17,14,67,275,22,39);piece('shoe');c.restore()
+ }
+ function dress(){
+  const a=assets.rabbit;
+  piece('skirt');
+  // Continue the original folds behind the moving paws.
+  c.save();c.clip(new Path2D('M84 205L118 205L144 207L139 240Q124 248 105 235Z'));
+  c.drawImage(a,60,215,40,31,81,205,67,42);c.restore();
+  c.drawImage(a,100,178,25,34,75,175,56,39);
+  c.drawImage(a,98,166,25,14,85,160,42,20);
+  c.drawImage(a,68,203,10,8,68,202,64,8)
+ }
  function puppet(p){
-  const {x,y,S,tilt,arms,legs,head,face,sit,swim,spin}=p,a=assets.rabbit;
+  const {x,y,S,tilt,arms,legs,head,face,sit,spin}=p,a=assets.rabbit;
+  if(!a.naturalWidth)return;
   c.save();c.translate(x,y);c.scale(S*face*spin,S);c.translate(0,-145+sit);c.rotate(tilt);c.translate(-94,-195);
-  const cream=c.createLinearGradient(0,165,0,265);cream.addColorStop(0,'#fff6dc');cream.addColorStop(1,'#e9b48f');
-  function arm(i){
-   const [dx,dy]=arms[i],sx=i?132:61,sy=190;
-   const ex=sx+dx*.52+(i?9:-8),ey=sy+dy*.47+11;
-   for(const [width,color] of [[27,'#b57868'],[23,cream]]){
-    line(sx,sy,ex,ey,width,color);line(ex,ey,sx+dx,sy+dy,width,color)
-   }
-   oval(sx+dx,sy+dy,14,15,'#fff0d6');oval(sx,sy,22,23,'#a678b2');oval(sx-4,sy-6,14,12,'#c59acd');
+  if(p.rest){c.drawImage(a,0,0);c.restore();return}
+  for(const i of [1,0]){
+   let [dx,dy]=legs[i];
+   const ankle=(i?107:77)+dx;
+   const footY=319+dy-sit;
+   const angle=Math.atan2(-dx,Math.max(24,footY-266));
+   c.save();c.translate(ankle,footY);c.rotate(angle);
+   c.drawImage(a,68,301,17,14,-10,-Math.hypot(dx,footY-266),21,Math.hypot(dx,footY-266)-6);
+   c.restore();shoe(ankle,footY,angle*.55)
   }
-  for(let i=0;i<2;i++){
-   let fx=i?115:72,[dx,dy]=legs[i];line(fx,279,fx+dx,318+dy-sit,23,'#ecc59e');
-   oval(fx+dx+6,327+dy-sit,25,11,'#643e70');oval(fx+dx+6,323+dy-sit,24,11,'#a87db1');oval(fx+dx+12,317+dy-sit,6,5,'#ffcf5c')
-  }
-  arm(1);
-  oval(96,201,43,47,'#8d609c');oval(98,198,34,33,'#bd93ce');
-  if(a.naturalWidth){
-   c.save();c.beginPath();c.moveTo(0,221);c.lineTo(65,212);c.lineTo(145,218);c.lineTo(189,240);c.lineTo(189,300);c.lineTo(0,300);c.clip();
-   c.drawImage(a,0,0);c.restore()
-  }
-  oval(95,224,48,10,'#895383');oval(98,222,47,7,'#edb569');
-  icon('🌸',92,218,25);
-  c.save();c.translate(100,163);c.rotate(head);c.translate(-100,-163);
-  if(a.naturalWidth){c.beginPath();c.moveTo(0,0);c.lineTo(189,0);c.lineTo(189,148);c.lineTo(124,160);c.lineTo(102,171);c.lineTo(65,163);c.lineTo(0,170);c.closePath();c.clip();c.drawImage(a,0,0)}
-  c.restore();arm(0);c.restore()
+  limb(132,184,...arms[1]);
+  dress();
+  around(100,163,head,()=>piece('head'));
+  limb(78,183,...arms[0]);
+  c.restore()
  }
  function water(x,y,s,t,u,moving){
-  // The swimmer stays partly below a fixed waterline. Two arms alternate recovery strokes.
-  let k=2*pi*2*u, bob=sin(k)*s*.02;
-  oval(x-s*.12,y,s*.44,s*.053,'#157f975e');
-  c.save();c.beginPath();c.rect(0,0,canvas.width,y+s*.028);c.clip();
-  c.translate(x,y+bob);c.scale(s/340,s/340);
-  for(let i=0;i<2;i++){
-   let a=k+i*pi;
-   line(-93,2,-161,6+sin(a)*21,19,'#ffe6cf');oval(-161,6+sin(a)*21,18,10,'#a670b0')
+  if(!assets.rabbit.naturalWidth)return;
+  const scale=s/340,phase=4*pi*t,drive=sin(pi*t),kick=sin(phase*2)*drive;
+  c.save();c.translate(x,y);c.scale(scale,scale);
+  oval(-57,5,139,17,'#0068754d');
+  // Behind the shoulders the skirt trails along the surface; the feet kick independently.
+  function swimmer(){
+   c.save();c.translate(0,-15+5*cos(phase));
+   for(let i of [-1,1]){
+    let angle=i*kick*.42;
+    shoe(-132-31*cos(angle),9+i*6-58*sin(angle),1.47+angle)
+   }
+   function arm(a){
+    let reach=cos(a),lift=sin(a);
+    limb(-20,10,88*reach,14-39*lift);
+   }
+   arm(phase+pi);
+   c.save();c.translate(-19,9);c.rotate(1.47+kick*.055);c.scale(.6,1.02);c.translate(-96,-186);dress();c.restore();
+   c.save();c.rotate(.17+sin(phase)*.055);c.translate(-99,-152);piece('head');c.restore();
+   arm(phase);c.restore()
   }
-  oval(-68,7,72,34,'#9257a3');oval(-79,-5,49,16,'#c799da');
-  function stroke(a){let hx=-22+86*cos(a),hy=4-56*sin(a);line(-24,8,hx,hy,21,'#efc7a7');oval(hx,hy,15,11,'#ffefd8')}
-  stroke(k+pi);c.rotate(.09+sin(k)*.04);
-  if(assets.rabbit.naturalWidth)c.drawImage(assets.rabbit,0,0,189,161,-100,-163,189,161);
-  stroke(k);c.restore();
-  for(let i=0;i<4;i++){
-   let v=(u*3+i*.25)%1;
-   c.strokeStyle='rgba(241,255,255,'+(1-v)+')';c.lineWidth=2;
-   c.beginPath();c.ellipse(x-s*(.08+.24*v),y+s*.02,s*(.23+.18*v),s*(.022+.039*v),0,0,pi);c.stroke()
+  swimmer();
+  // Refraction, a bright meniscus, and a wake following the stroke.
+  c.save();c.beginPath();c.moveTo(-206,65);c.lineTo(-206,1);
+  for(let i=-206;i<=96;i+=4)c.lineTo(i,4*sin(i*.08+phase));
+  c.lineTo(96,65);c.closePath();c.clip();
+  const wash=c.createLinearGradient(0,-5,0,60);
+  wash.addColorStop(0,'#3ad3d758');wash.addColorStop(.6,'#20bec7ad');wash.addColorStop(1,'#73eff115');
+  oval(-53,4,149,55,wash);
+  c.restore();
+  for(let i=0;i<6;i++){
+   let v=(u*3+i/6)%1;
+   c.strokeStyle='rgba(238,255,255,'+(.9*(1-v))+')';c.lineWidth=2.8;
+   c.beginPath();c.ellipse(-44-69*v,3,119+39*v,7+25*v,0,.03*pi,.91*pi);c.stroke()
   }
-  if(moving)for(let i=0;i<16;i++){
-   let v=(u*4+i/16)%1;
-   oval(x+s*(i%2?-.41-v*.17:.14+v*.15),y-s*(.05+.025*(i%5))*4*v*(1-v),s*.013,s*.021,'#dcffff',v)
+  if(moving)for(let i=0;i<29;i++){
+   let v=(t*4+i/29)%1,tail=i%3!==0;
+   let xx=tail?-147-72*v:48+45*v,yy=-(15+(i%7)*5)*4*v*(1-v)*drive;
+   oval(xx,yy,2+i%3,3+i%4,i%2?'#e5ffff':'#79edea',v-.5)
   }
+  c.restore()
  }
  function draw(t){
   const W=canvas.clientWidth,H=canvas.clientHeight,dpr=Math.min(2,devicePixelRatio||1);
@@ -82,9 +129,9 @@ const stage=(()=>{
    p.arms=[[15-57*l,50],[15+57*l,50]];p.y-=Math.abs(l)*s*.045
   }
   if(w==='swim'){
-   const y=.635*H;
-   for(let i=1;i<=n;i++)art('ring',W*(.215+i*.51/n),y-s*.09,s*.115);
-   water(W*(.215+.51*ratio),y,s,t,u,t<1);return
+   const y=.614*H;
+   for(let i=1;i<=n;i++)art('ring',W*(.297+i*.435/n),y-s*.165,s*.13);
+   water(W*(.297+.435*ratio),y,s*1.19,t,u,t<1);return
   }
   switch(w){
    case 'jump':{
@@ -192,6 +239,7 @@ const stage=(()=>{
    default:art(obj,X,floor,s*.4)
   }
   if(w!=='climb'&&w!=='slide')oval(p.x,floor,s*.18,s*.027,'#63351845');
+  p.rest=(t===1||t===0)&&!['climb','fly','slide','sleep','sit','hide','push','pull','carry','give','take','drink','mix','wash','cut','pour','sing'].includes(w);
   puppet(p);front()
  }
  function tick(now){
@@ -199,6 +247,6 @@ const stage=(()=>{
  }
  return {
   reset(){ready=true;cancelAnimationFrame(frame);frame=0;canvas.setAttribute('aria-label','הארנבונת · '+words[level()[0]][0]);draw(1)},
-  play(){ms=reduced?240:({jump:1380,swim:1650,run:1200,slide:1400}[level()[0]]||1280);start=performance.now();cancelAnimationFrame(frame);if(reduced)draw(1);else frame=requestAnimationFrame(tick);return ms}
+  play(){ms=reduced?240:({jump:1380,swim:1950,run:1200,slide:1400}[level()[0]]||1280);start=performance.now();cancelAnimationFrame(frame);if(reduced)draw(1);else frame=requestAnimationFrame(tick);return ms}
  }
 })();
