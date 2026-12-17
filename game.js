@@ -1,5 +1,5 @@
 const key='ruti-forest-hotel-v1', fresh=()=>({level:0,unlocked:0,counts:{},stars:0});
-let state=fresh(), muted=false, busy=false, timer, mic, ctx, last='', mode;
+let state=fresh(), muted=false, busy=false, timer, mic, ctx, last='', listening=false, pending=0;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const level=()=>plan[state.level], count=()=>state.counts[state.level]||0;
 function read(s){
@@ -12,10 +12,19 @@ function save(){try{localStorage.setItem(key,JSON.stringify(state));localStorage
 function animate(el,frames,duration){if(!reduced)el.animate(frames,{duration,easing:'ease-in-out'})}
 function button(parent,label,fn){let b=document.createElement('button');b.textContent=label;b.onclick=fn;$(parent).append(b);return b}
 function shuffle(a){for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
-function stop(){if(mic){const m=mic;mic=null;m.abort()}$('mic').textContent='🎙 אני אומרת'}
+function detach(){
+ const m=mic;mic=null;if(m)try{m.abort()}catch{}
+ $('mic').classList.remove('live');$('mic').textContent='🎙 אני אומרת';
+}
+function stop(){listening=false;pending=0;detach()}
+function instruction(){
+ const left=level()[1]-count();
+ return 'אמרי '+level()[0]+(count()?' עוד ':' ')+(left===1?'פעם אחת':left===2?'פעמיים':left+' פעמים')
+}
 function say(w){
  stop();
- if(!window.speechSynthesis){$('status').textContent='אפשר לשחק גם בלי קול';return}
+ if(!busy&&count()<level()[1])$('status').textContent=instruction();
+ if(!window.speechSynthesis){$('status').textContent='אין הקראה בדפדפן הזה';return}
  speechSynthesis.cancel();let u=new SpeechSynthesisUtterance(w);u.lang='en-US';u.rate=.78;speechSynthesis.speak(u)
 }
 function chime(done){
@@ -33,70 +42,61 @@ function scene(){
  }
  let img=$('guest').firstElementChild;
  if(img.alt!==guests[g][0]){img.src='art/'+g+'.webp';img.alt=guests[g][0];animate($('guest'),[{opacity:0,transform:'translateX(50%)'},{opacity:1,transform:'none'}],500)}
- $('prop').src='art/'+(w==='stop'?'bell':obj==='pool'?'ring':obj)+'.webp';
+ $('scene').dataset.action=w;
+ stage.reset();
  $('where').textContent='שלב '+(state.level+1)+'  ·  '+p+'  ▾';
 }
 function progress(){
  $('steps').innerHTML=Array.from({length:level()[1]},(_,i)=>'<span class="'+(i<count()?'lit':'')+'">★</span>').join('');
  $('steps').setAttribute('aria-label',count()+' מתוך '+level()[1]);
- $('hero').style.left=(6+9*count()/level()[1])+'%';
  $('album').textContent='⭐ '+state.stars;
 }
 function render(auto=false){
- clearTimeout(timer);busy=false;stop();$('reward').textContent='';scene();progress();
+ clearTimeout(timer);busy=false;detach();$('reward').textContent='';scene();progress();
  const [w,n,g,p,task]=level(),meaning=words[w][0],i=count();
  $('mission').textContent=task;$('choices').replaceChildren();
  $('sound').textContent=muted?'🔇':'🔊';
- $('mic').disabled=false;$('listen').onclick=()=>say(w);
+ $('mic').hidden=false;$('target').textContent=w;$('meaning').textContent=meaning;
+ $('listen').onclick=$('target').onclick=()=>{if(!busy)say(w)};
+ $('letters').replaceChildren();
+ for(const l of w.toUpperCase()){
+  const b=button('letters',l,()=>{if(!busy)say(l)});
+  b.innerHTML=l+'<small dir="rtl">'+alphabet[l]+'</small>'
+ }
+ $('choices').hidden=i!==n;
+ $('mic').disabled=false;
  if(i===n){
  $('target').textContent=w;$('mission').textContent=state.level===49?'רותי, כל המלון חוגג איתך! 🏆':'כל הכבוד, רותי!';
- $('status').textContent=meaning+' · '+state.stars+' כוכבים';$('mic').disabled=true;
+ $('status').textContent=meaning+' · '+state.stars+' כוכבים';$('mic').hidden=true;stop();
  if(state.level<49)button('choices','ממשיכות יחד',()=>go(state.level+1));
  else button('choices','האלבום שלי ⭐',album);
  button('choices','שוב',replay);return
  }
- mode=['english','meaning','letter','english','meaning','letter','english'][i];
- let choices,correct,question,tip;
- let pool=shuffle([...new Set(plan.slice(0,state.level).map(p=>p[0]).filter(x=>x!==w))]);
- pool.push(...shuffle(Object.keys(words).filter(x=>x!==w&&!pool.includes(x))));
- let others=shuffle(pool.slice(0,Math.max(2,Math.min(6,state.level)))).slice(0,state.level<3?1:2);
- if(mode==='letter'){
- let j=i===2?0:w.length-1;correct=w[j];question=w.slice(0,j)+'＿'+w.slice(j+1);tip='איזו אות חסרה?';
- choices=[correct,...shuffle([...new Set('aeioubcdfghlmnprstwy')].filter(x=>x!==correct)).slice(0,2)]
- }else{
- let en=mode==='english';correct=en?w:meaning;question=en?meaning:w;
- tip=en?'לחצי על הרמקול ובחרי מילה באנגלית':'מה פירוש המילה?';
- choices=[correct,...others.map(x=>en?x:words[x][0])]
- }
- $('target').textContent=question;$('status').textContent=tip;
- shuffle(choices).forEach(x=>{let b=button('choices',x,()=>{
- if(busy)return;stop();
- if(x===correct){b.classList.add('win');accept()}
- else{b.classList.add('miss');b.disabled=true;$('status').textContent='נסי שוב 💛  '+w+' = '+meaning;if(!muted)say(w);animate(b,[0,-6,6,0].map(v=>({transform:'translateX('+v+'px)'})),300)}
- });b.dir='auto'});
- animate($('choices'),[{opacity:.2,transform:'translateY(6px)'},{opacity:1,transform:'none'}],240);
- if(auto&&!muted)say(w);save()
+ $('status').textContent=instruction();
+ save();
+ if(pending>0){pending--;accept();return}
+ if(listening)record();
+ else if(auto&&!muted)say(w)
 }
 function accept(){
  let [w,n]=level();if(busy||count()>=n)return;
- busy=true;stop();state.counts[state.level]=count()+1;
+ busy=true;detach();state.counts[state.level]=count()+1;
  const done=count()===n;
  if(done){state.stars=Math.max(state.stars,state.level+1);state.unlocked=Math.max(state.unlocked,Math.min(plan.length-1,state.level+1))}
  save();progress();chime(done);
- if(!muted)say(w);
+ $('mic').disabled=true;$('mic').textContent='✨ כל הכבוד!';
  $('status').textContent=w+' = '+words[w][0];$('reward').textContent=done?'⭐ כל הכבוד, רותי!':['Great!','Amazing!','Yes!'][count()%3];
- let moves=/jump|climb|fly/.test(w)?['translateY(-38%) rotate(8deg)']:/sit|sleep|hide/.test(w)?['translateY(15%) scale(.76)']:/swim|slide/.test(w)?['translateX(12%) rotate(24deg)']:['rotate(-10deg) translateY(-9%)','rotate(10deg)'];
- animate($('hero'),['none',...moves,'none'].map(transform=>({transform})),670);
+ const duration=stage.play();
  animate($('guest'),[{transform:'none'},{transform:'translateY(-12%)'},{transform:'none'}],550);
- if(done&&!reduced)for(let i=0;i<24;i++){
+ if(done&&!reduced)setTimeout(()=>{for(let i=0;i<24;i++){
  let a=document.createElement('span');a.textContent=['🌸','⭐','✨'][i%3];a.style.cssText='position:absolute;left:48%;top:52%;pointer-events:none';$('scene').append(a);
  animate(a,[{transform:'scale(.3)'},{transform:'translate('+(Math.random()*96-48)+'cqw,-'+Math.random()*50+'cqh)'},{transform:'translate('+(Math.random()*100-50)+'cqw,50cqh) rotate(300deg)',opacity:0}],1300);setTimeout(()=>a.remove(),1310)
- }
- timer=setTimeout(()=>{if(done&&state.level<49&&state.level+1===state.unlocked)state.level++;render(done&&count()===0)},done?1650:1150)
+ }},duration-180)
+ timer=setTimeout(()=>{if(done)stop();if(done&&state.level<49&&state.level+1===state.unlocked)state.level++;render(done&&count()===0)},duration+(done?1050:240))
 }
-function go(i){if(i<0||i>state.unlocked)return;$('panel').close();state.level=i;save();render(true)}
+function go(i){if(i<0||i>state.unlocked)return;stop();$('panel').close();state.level=i;save();render(true)}
 function replay(){state.counts[state.level]=0;go(state.level)}
-function panel(title){stop();$('title').textContent=title;$('content').replaceChildren();$('panel').showModal();$('panel').scrollTop=0}
+function panel(title){stop();if(count()<level()[1])$('status').textContent=instruction();$('title').textContent=title;$('content').replaceChildren();$('panel').showModal();$('panel').scrollTop=0}
 function note(t){let p=document.createElement('p');p.textContent=t;$('content').append(p)}
 function album(){
  if(busy)return;panel('הכוכבים של רותי');
@@ -109,32 +109,45 @@ function album(){
 }
 $('album').onclick=$('where').onclick=album;
 $('listen').onclick=()=>say(level()[0]);
-$('sound').onclick=()=>{muted=!muted;save();$('sound').textContent=muted?'🔇':'🔊';if(muted)window.speechSynthesis?.cancel();else say(level()[0])};
-$('spell').onclick=()=>{
- if(busy)return;let w=level()[0];panel(w+' · '+words[w][0]);note(sounds[w]);let row=document.createElement('div');row.dir='ltr';$('content').append(row);
- for(let l of w.toUpperCase()){let b=button('content',l,()=>say(l));b.innerHTML=l+'<br>'+alphabet[l];row.append(b)}
- button('content','לשמוע שוב',()=>say(w));button('content','חזרה למשחק',()=>$('panel').close())
-};
-function record(){
- $('panel').close();window.speechSynthesis?.cancel();
- try{
- const R=window.SpeechRecognition||window.webkitSpeechRecognition,m=mic=new R();m.lang='en-US';m.maxAlternatives=5;
- $('mic').textContent='עצירה ◼';$('status').textContent='אמרי את המילה באנגלית';
- m.onresult=e=>{if(mic!==m)return;stop();if(Array.from(e.results[0]).some(a=>a.transcript.toLowerCase().split(/[^a-z]+/).includes(level()[0])))accept();else $('status').textContent='נסי שוב או בחרי תשובה'};
- m.onerror=()=>{if(mic===m){stop();$('status').textContent='לא שמעתי, אפשר לבחור תשובה'}};
- m.onend=()=>{if(mic===m)stop()};m.start()
- }catch{mic=null;stop();$('status').textContent='אין זיהוי קולי כאן, בחרי תשובה'}
-}
+$('sound').onclick=()=>{muted=!muted;save();$('sound').textContent=muted?'🔇':'🔊';if(muted)window.speechSynthesis?.cancel();else if(!busy&&!mic)say(level()[0])};
 let agreed=false;
+function record(){
+ if(busy||document.hidden||$('panel').open){stop();return}
+ window.speechSynthesis?.cancel();
+ const R=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!R){stop();$('status').textContent='נדרש זיהוי דיבור. נסו לפתוח ב־Safari או ב־Chrome';return}
+ try{
+  const m=mic=new R();m.lang='en-US';m.maxAlternatives=3;m.interimResults=false;m.continuous=false;
+  listening=true;$('mic').textContent='◼ עצירה';$('status').textContent='פותחת מיקרופון…';
+  m.onstart=()=>{if(mic!==m)return;$('mic').classList.add('live');$('status').textContent='מקשיבה לך · '+instruction()};
+  m.onresult=e=>{
+   if(mic!==m)return;
+   const target=level()[0], result=e.results[e.resultIndex||0];
+   const hits=Array.from(result).map(a=>a.transcript.toLowerCase().split(/[^a-z]+/).filter(s=>s===target).length).find(Boolean);
+   if(!hits){stop();$('status').textContent='ננסה שוב? לחצי על המיקרופון ואמרי '+target;return}
+   pending=Math.min(hits,level()[1]-count())-1;accept()
+  };
+  m.onerror=e=>{
+   if(mic!==m)return;stop();
+   $('status').textContent=({'not-allowed':'נדרשת הרשאת מיקרופון וזיהוי דיבור בהגדרות הדפדפן','service-not-allowed':'זיהוי דיבור חסום בדפדפן הזה','network':'בדקו את החיבור לרשת ונסו שוב','audio-capture':'לא נמצא מיקרופון זמין'})[e.error]||'לא שמעתי. לחצי לדבר שוב'
+  };
+  m.onend=()=>{if(mic===m){stop();$('status').textContent=instruction()}};
+  m.start()
+ }catch{stop();$('status').textContent='לחצי שוב להפעלת המיקרופון'}
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){stop();window.speechSynthesis?.cancel();if(!busy&&count()<level()[1])$('status').textContent=instruction()}});
 $('mic').onclick=()=>{
- if(busy)return;if(mic){stop();$('status').textContent='בחרי תשובה';return}
+ if(busy)return;
+ if(mic){stop();$('status').textContent=instruction();return}
  if(agreed)return record();
- panel('תרגול דיבור עם הורה');note('זיהוי הדיבור של הדפדפן עשוי לשלוח שמע לעיבוד בשרת. אפשר לשחק גם בלי מיקרופון.');
- button('content','אישור הורה והפעלת מיקרופון',()=>{agreed=true;record()});button('content','בלי מיקרופון',()=>$('panel').close())
+ panel('מיקרופון לתרגול אנגלית');
+ note('אישור הורה נדרש לפני שמתחילים. הדפדפן עשוי לשלוח שמע לשרת לזיהוי דיבור. ההאזנה מתחדשת אחרי כל פעולה עד סוף השלב. אפשר לעצור בכל רגע.');
+ button('content','אישור והפעלת מיקרופון',()=>{agreed=true;$('panel').close();record()});
+ button('content','ביטול',()=>$('panel').close())
 };
 $('settings').onclick=()=>{
- if(busy)return;panel('משחק והורים');note('עזרי לחברים במלון ובחרי תשובה או אמרי את המילה באנגלית. לחצי על הרמקול כדי לשמוע ועל הכוכבים כדי לחזור לשלבים שכבר פתחת.');
- button('content','לתרגל שוב',replay);button('content','אישור הורה לתשובה',()=>{$('panel').close();accept()});
+ if(busy)return;panel('משחק והורים');note('לחצי על המילה כדי לשמוע אותה או על אות כדי לשמוע את שמה. לחצי על המיקרופון וחזרי על המילה באנגלית. לחצי על הרמקול כדי לשמוע ועל הכוכבים כדי לחזור לשלבים שכבר פתחת.');
+ button('content','לתרגל שוב',replay);
  note('ההתקדמות נשמרת בדפדפן הזה. כדי לעבור למכשיר אחר, שמרו גיבוי וטענו אותו שם.');
  button('content','שמירת גיבוי',()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(state)],{type:'application/json'}));a.download='ruti-progress.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)});
  button('content','טעינת גיבוי',()=>$('file').click());
@@ -142,3 +155,4 @@ $('settings').onclick=()=>{
 };
 $('file').onchange=async e=>{try{let s=read(JSON.parse(await e.target.files[0].text()));if(confirm('להחליף את ההתקדמות בגיבוי?')){state=s;go(s.level)}}catch{note('קובץ הגיבוי אינו תקין')}finally{$('file').value=''}};
 render();
+new ResizeObserver(()=>{if(!busy)stage.reset()}).observe($('stage'));
