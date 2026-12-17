@@ -11,21 +11,45 @@ try{muted=localStorage.getItem(key+'-mute')==='1';state=read(JSON.parse(localSto
 function save(){try{localStorage.setItem(key,JSON.stringify(state));localStorage.setItem(key+'-mute',+muted)}catch{$('status').textContent='השמירה אינה זמינה בדפדפן הזה'}}
 function animate(el,frames,duration){if(!reduced)el.animate(frames,{duration,easing:'ease-in-out'})}
 function button(parent,label,fn){let b=document.createElement('button');b.textContent=label;b.onclick=fn;$(parent).append(b);return b}
-function shuffle(a){for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+// A session spans levels. Each prompt invalidates earlier voice callbacks.
+let promptActive=false,voiceId=0,voiceTimer,agreed=false,networkErrors=0;
 function detach(){
+ promptActive=false;++voiceId;clearTimeout(voiceTimer);
  const m=mic;mic=null;if(m)try{m.abort()}catch{}
- $('mic').classList.remove('live');$('mic').textContent='🎙 אני אומרת';
+ window.speechSynthesis?.cancel();
+ $('mic').classList.remove('live');
+ $('mic').textContent=listening?'◼ עצירה':agreed?'🎙 ממשיכות':'🎙 אישור והתחלה';
+ $('notice').hidden=agreed||$('mic').hidden;
 }
 function stop(){listening=false;pending=0;detach()}
+function resumeAfter(delay){
+ const id=voiceId;
+ clearTimeout(voiceTimer);
+ voiceTimer=setTimeout(()=>{if(id===voiceId&&listening&&!busy&&!mic)record()},delay)
+}
 function instruction(){
  const left=level()[1]-count();
  return 'אמרי '+level()[0]+(count()?' עוד ':' ')+(left===1?'פעם אחת':left===2?'פעמיים':left+' פעמים')
 }
 function say(w){
- stop();
- if(!busy&&count()<level()[1])$('status').textContent=instruction();
- if(!window.speechSynthesis){$('status').textContent='אין הקראה בדפדפן הזה';return}
- speechSynthesis.cancel();let u=new SpeechSynthesisUtterance(w);u.lang='en-US';u.rate=.78;speechSynthesis.speak(u)
+ detach();
+ const id=voiceId;
+ promptActive=true;let finished=false;
+ function finish(failed=false){
+  if(finished||id!==voiceId)return;
+  promptActive=false;finished=true;clearTimeout(voiceTimer);
+  if(failed)window.speechSynthesis?.cancel();
+  if(count()===level()[1])return;
+  $('status').textContent=failed?'ההקראה לא זמינה · '+instruction():instruction();
+  if(listening)resumeAfter(350)
+ }
+ $('status').textContent='הקשיבי · '+w;
+ try{
+  const u=new SpeechSynthesisUtterance(w);u.lang='en-US';u.rate=.78;
+  u.onend=()=>finish();u.onerror=()=>finish(true);
+  voiceTimer=setTimeout(()=>finish(true),6500);
+  speechSynthesis.speak(u)
+ }catch{finish(true)}
 }
 function chime(done){
  if(muted||!window.AudioContext)return;
@@ -56,7 +80,7 @@ function render(auto=false){
  const [w,n,g,p,task]=level(),meaning=words[w][0],i=count();
  $('mission').textContent=task;$('choices').replaceChildren();
  $('sound').textContent=muted?'🔇':'🔊';
- $('mic').hidden=false;$('target').textContent=w;$('meaning').textContent=meaning;
+ $('mic').hidden=false;$('notice').hidden=agreed;$('target').textContent=w;$('meaning').textContent=meaning;
  $('listen').onclick=$('target').onclick=()=>{if(!busy)say(w)};
  $('letters').replaceChildren();
  for(const l of w.toUpperCase()){
@@ -75,8 +99,8 @@ function render(auto=false){
  $('status').textContent=instruction();
  save();
  if(pending>0){pending--;accept();return}
- if(listening)record();
- else if(auto&&!muted)say(w)
+ if(auto&&listening)say(w);
+ else if(listening)resumeAfter(200)
 }
 function accept(){
  let [w,n]=level();if(busy||count()>=n)return;
@@ -84,7 +108,7 @@ function accept(){
  const done=count()===n;
  if(done){state.stars=Math.max(state.stars,state.level+1);state.unlocked=Math.max(state.unlocked,Math.min(plan.length-1,state.level+1))}
  save();progress();chime(done);
- $('mic').disabled=true;$('mic').textContent='✨ כל הכבוד!';
+ $('mic').textContent='◼ עצירה';
  $('status').textContent=w+' = '+words[w][0];$('reward').textContent=done?'⭐ כל הכבוד, רותי!':['Great!','Amazing!','Yes!'][count()%3];
  const duration=stage.play();
  animate($('guest'),[{transform:'none'},{transform:'translateY(-12%)'},{transform:'none'}],550);
@@ -92,11 +116,11 @@ function accept(){
  let a=document.createElement('span');a.textContent=['🌸','⭐','✨'][i%3];a.style.cssText='position:absolute;left:48%;top:52%;pointer-events:none';$('scene').append(a);
  animate(a,[{transform:'scale(.3)'},{transform:'translate('+(Math.random()*96-48)+'cqw,-'+Math.random()*50+'cqh)'},{transform:'translate('+(Math.random()*100-50)+'cqw,50cqh) rotate(300deg)',opacity:0}],1300);setTimeout(()=>a.remove(),1310)
  }},duration-180)
- timer=setTimeout(()=>{if(done)stop();if(done&&state.level<49&&state.level+1===state.unlocked)state.level++;render(done&&count()===0)},duration+(done?1050:240))
+ timer=setTimeout(()=>{if(done&&state.level<49&&state.level+1===state.unlocked)state.level++;render(done)},duration+(done?1050:240))
 }
-function go(i){if(i<0||i>state.unlocked)return;stop();$('panel').close();state.level=i;save();render(true)}
+function go(i){if(i<0||i>state.unlocked)return;detach();pending=0;$('panel').close();state.level=i;save();render(true)}
 function replay(){state.counts[state.level]=0;go(state.level)}
-function panel(title){stop();if(count()<level()[1])$('status').textContent=instruction();$('title').textContent=title;$('content').replaceChildren();$('panel').showModal();$('panel').scrollTop=0}
+function panel(title){detach();if(count()<level()[1])$('status').textContent=instruction();$('title').textContent=title;$('content').replaceChildren();$('panel').showModal();$('panel').scrollTop=0}
 function note(t){let p=document.createElement('p');p.textContent=t;$('content').append(p)}
 function album(){
  if(busy)return;panel('הכוכבים של רותי');
@@ -109,11 +133,14 @@ function album(){
 }
 $('album').onclick=$('where').onclick=album;
 $('listen').onclick=()=>say(level()[0]);
-$('sound').onclick=()=>{muted=!muted;save();$('sound').textContent=muted?'🔇':'🔊';if(muted)window.speechSynthesis?.cancel();else if(!busy&&!mic)say(level()[0])};
-let agreed=false;
+$('sound').onclick=()=>{muted=!muted;save();$('sound').textContent=muted?'🔇':'🔊'};
+$('panel').onclose=()=>{if(listening&&!busy&&!mic&&!$('panel').open&&!promptActive)resumeAfter(350)};
+function retry(message,delay=550){
+ detach();$('status').textContent=message;resumeAfter(delay)
+}
 function record(){
- if(busy||document.hidden||$('panel').open){stop();return}
- window.speechSynthesis?.cancel();
+ if(!listening||busy||document.hidden||$('panel').open||mic)return;
+ if(window.speechSynthesis?.speaking){resumeAfter(250);return}
  const R=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(!R){stop();$('status').textContent='נדרש זיהוי דיבור. נסו לפתוח ב־Safari או ב־Chrome';return}
  try{
@@ -124,29 +151,33 @@ function record(){
    if(mic!==m)return;
    const target=level()[0], result=e.results[e.resultIndex||0];
    const hits=Array.from(result).map(a=>a.transcript.toLowerCase().split(/[^a-z]+/).filter(s=>s===target).length).find(Boolean);
-   if(!hits){stop();$('status').textContent='ננסה שוב? לחצי על המיקרופון ואמרי '+target;return}
+   networkErrors=0;
+   if(!hits){retry('ננסה שוב · '+target,850);return}
    pending=Math.min(hits,level()[1]-count())-1;accept()
   };
   m.onerror=e=>{
-   if(mic!==m)return;stop();
+   if(mic!==m)return;
+   if(e.error==='no-speech'){retry('אני כאן · '+instruction());return}
+   if(e.error==='network'&&networkErrors++<2){retry('מתחברת מחדש…',1500*networkErrors);return}
+   stop();
    $('status').textContent=({'not-allowed':'נדרשת הרשאת מיקרופון וזיהוי דיבור בהגדרות הדפדפן','service-not-allowed':'זיהוי דיבור חסום בדפדפן הזה','network':'בדקו את החיבור לרשת ונסו שוב','audio-capture':'לא נמצא מיקרופון זמין'})[e.error]||'לא שמעתי. לחצי לדבר שוב'
   };
-  m.onend=()=>{if(mic===m){stop();$('status').textContent=instruction()}};
+  m.onend=()=>{if(mic===m)retry(instruction(),650)};
   m.start()
  }catch{stop();$('status').textContent='לחצי שוב להפעלת המיקרופון'}
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden){stop();window.speechSynthesis?.cancel();if(!busy&&count()<level()[1])$('status').textContent=instruction()}});
+function pause(){
+ stop();if(!busy&&count()<level()[1])$('status').textContent='המשחק בהפסקה'
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
+window.addEventListener('pagehide',pause);
 $('mic').onclick=()=>{
+ if(listening){pause();return}
  if(busy)return;
- if(mic){stop();$('status').textContent=instruction();return}
- if(agreed)return record();
- panel('מיקרופון לתרגול אנגלית');
- note('אישור הורה נדרש לפני שמתחילים. הדפדפן עשוי לשלוח שמע לשרת לזיהוי דיבור. ההאזנה מתחדשת אחרי כל פעולה עד סוף השלב. אפשר לעצור בכל רגע.');
- button('content','אישור והפעלת מיקרופון',()=>{agreed=true;$('panel').close();record()});
- button('content','ביטול',()=>$('panel').close())
+ agreed=true;listening=true;networkErrors=0;say(level()[0])
 };
 $('settings').onclick=()=>{
- if(busy)return;panel('משחק והורים');note('לחצי על המילה כדי לשמוע אותה או על אות כדי לשמוע את שמה. לחצי על המיקרופון וחזרי על המילה באנגלית. לחצי על הרמקול כדי לשמוע ועל הכוכבים כדי לחזור לשלבים שכבר פתחת.');
+ if(busy)return;panel('משחק והורים');note('לחצי על המילה כדי לשמוע אותה או על אות כדי לשמוע את שמה. לחצי פעם אחת להתחלה. בכל שלב הקשיבי למילה וחזרי עליה כשהכפתור אדום. אפשר לעצור בכל רגע. כפתור הצלילים שולט בצלילי ההצלחה בלבד.');
  button('content','לתרגל שוב',replay);
  note('ההתקדמות נשמרת בדפדפן הזה. כדי לעבור למכשיר אחר, שמרו גיבוי וטענו אותו שם.');
  button('content','שמירת גיבוי',()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(state)],{type:'application/json'}));a.download='ruti-progress.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)});

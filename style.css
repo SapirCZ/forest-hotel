@@ -80,3 +80,5 @@ footer{border:0;padding-top:2px}
 #scene:has(#reward:not(:empty)) #where{visibility:hidden}
 @media(max-height:700px){#letters button{font-size:18px}#letters{margin:1px auto 8px}#mic{min-height:42px}#status{min-height:22px;font-size:15px}}
 @media(max-width:375px),(max-height:540px){#prompt{gap:6px}#meaning{font-size:16px}#target{font-size:29px}#letters{gap:4px}}
+#notice{max-width:460px;margin:0 auto 6px;font-size:13px;line-height:1.24;color:#654934}
+@media(orientation:landscape) and (max-height:380px){#notice{font-size:12px;margin:0 auto}#card{padding-top:13px}#prompt{min-height:46px}}
